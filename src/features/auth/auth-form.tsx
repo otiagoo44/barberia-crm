@@ -31,7 +31,8 @@ export function AuthForm({
         `/api/auth/${mode}`,
         payload,
       );
-      if (mode === "signin" || mode === "password") window.location.assign("/");
+      if (mode === "signin") window.location.assign("/?entrar=1");
+      else if (mode === "password") window.location.assign("/");
       else setMessage(result.message ?? "Revisá tu correo.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error de conexión.");

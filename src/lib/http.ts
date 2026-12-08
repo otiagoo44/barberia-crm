@@ -23,7 +23,8 @@ export async function readJson(
   const origin = request.headers.get("origin");
   const allowed = new URL(process.env.APP_URL ?? "http://localhost:3000")
     .origin;
-  if (origin !== allowed && (!origin || !allowedOrigins?.has(origin))) throw new HttpError(403, "origin_rejected");
+  if (origin !== allowed && (!origin || !allowedOrigins?.has(origin)))
+    throw new HttpError(403, "origin_rejected");
   if (!request.headers.get("content-type")?.includes("application/json"))
     throw new HttpError(415, "invalid_content_type");
   const reader = request.body?.getReader();
@@ -87,7 +88,19 @@ export function fail(error: unknown, requestId: string) {
     JSON.stringify({ level: "error", request_id: requestId, code, status }),
   );
   const authMessages: Record<string, string> = {
-    calendar_not_configured: "El negocio todavía debe completar la conexión con Google. Tus reservas siguen guardadas en el CRM.",
+    sheet_not_connected:
+      "Conectá la planilla de esta sucursal o subí un archivo Excel.",
+    sheet_unavailable:
+      "No pudimos leer la hoja Registro Diario. Revisá que esté compartida con el lector del CRM.",
+    sheet_no_new_rows: "La planilla no tiene movimientos nuevos para importar.",
+    week_movement_changed:
+      "La semana cambió mientras la revisabas. Actualizá los totales para continuar.",
+    open_lead_exists:
+      "Ya hay una consulta abierta con este teléfono en la sucursal.",
+    lead_already_updated:
+      "Esta consulta ya cambió. Actualizá la lista para continuar.",
+    calendar_not_configured:
+      "El negocio todavía debe completar la conexión con Google. Tus reservas siguen guardadas en el CRM.",
     invalid_record_fields: "Corregí los campos indicados para guardar.",
     cash_distribution_upgrade_required:
       "Las distribuciones están bloqueadas hasta completar la actualización verificada de la base.",
@@ -171,7 +184,12 @@ export function fail(error: unknown, requestId: string) {
         ? { [domain.field]: message }
         : undefined;
   return response(
-    { error: message, fields, request_id: requestId },
+    {
+      error: message,
+      ...(error instanceof HttpError ? { code } : {}),
+      fields,
+      request_id: requestId,
+    },
     requestId,
     status,
   );

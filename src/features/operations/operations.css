@@ -1,0 +1,51 @@
+.ops-screen {
+  max-width: 74rem;
+}
+.ops-actions svg {
+  color: var(--brand-ink, #865d16);
+  margin-bottom: 0.5rem;
+}
+.ops-funnel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+}
+.ops-funnel > div {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border, #e8e3d9);
+  border-radius: 0.65rem;
+}
+.ops-funnel strong {
+  font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
+}
+.ops-screen details[open] > summary {
+  margin-bottom: 1rem;
+}
+.ops-secondary {
+  width: fit-content;
+}
+.nav-pending {
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-inline-start: auto;
+  animation: nav-pending 0.7s linear infinite;
+}
+.module-status {
+  margin: 1rem;
+}
+@keyframes nav-pending {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pending {
+    animation: none;
+  }
+}

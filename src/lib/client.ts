@@ -25,6 +25,14 @@ export class ApiError extends Error {
 function broadcast(event: string) {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(event));
 }
+function sessionInvalid(status: number, code: unknown) {
+  return (
+    status === 401 ||
+    code === "mfa_required" ||
+    code === "profile_inactive" ||
+    code === "password_change_required"
+  );
+}
 async function request(url: string, options: RequestInit) {
   try {
     return await fetch(url, options);
@@ -52,7 +60,7 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
   );
   const json = await result.json();
   if (!result.ok) {
-    if (result.status === 401 || result.status === 403) broadcast(revoked);
+    if (sessionInvalid(result.status, json.code)) broadcast(revoked);
     throw new ApiError(
       json.error ?? "No pudimos completar la operación.",
       json.fields,
@@ -114,7 +122,7 @@ export function useResource<T>(url: string | null) {
         });
         const body = await result.json();
         if (controller.signal.aborted) return;
-        if (result.status === 401 || result.status === 403) {
+        if (sessionInvalid(result.status, body.code)) {
           broadcast(revoked);
           return;
         }

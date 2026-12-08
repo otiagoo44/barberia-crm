@@ -1,6 +1,13 @@
 import { createRoot } from "react-dom/client";
+import { AuthForm } from "../../src/features/auth/auth-form";
+import { MfaForm } from "../../src/features/auth/mfa-form";
 import { WorkspaceProvider } from "../../src/features/organizations/context";
 import { Shell } from "../../src/components/shell";
+import {
+  Leads,
+  WeeklyReview,
+  OperationsHome,
+} from "../../src/features/operations/operations";
 import { Agenda } from "../../src/features/appointments/agenda";
 import { Customers } from "../../src/features/customers/customers";
 import { DayOverview } from "../../src/features/analytics/day-overview";
@@ -44,6 +51,9 @@ function Screen() {
     return (
       <PartnerDistributions from="2026-01-01" to="2026-01-31" catalog={null} />
     );
+  if (path.endsWith("/semana")) return <WeeklyReview />;
+  if (path.endsWith("/consultas")) return <Leads />;
+  if (path.endsWith("/operacion")) return <OperationsHome />;
   if (path.endsWith("/agenda")) return <Agenda />;
   if (path.endsWith("/clientes")) return <Customers />;
   if (path.endsWith("/metas")) return <Goals />;
@@ -77,10 +87,48 @@ function Screen() {
     </section>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <WorkspaceProvider workspace={workspace}>
-    <Shell>
-      <Screen />
-    </Shell>
-  </WorkspaceProvider>,
-);
+function Fixture() {
+  const path = usePathname();
+  if (path === "/login")
+    return (
+      <main id="content" className="auth-page">
+        <AuthForm />
+      </main>
+    );
+  if (path === "/mfa") {
+    const registered = new URLSearchParams(window.location.search).has(
+      "registered",
+    );
+    return (
+      <main id="content" className="auth-page">
+        <MfaForm
+          level={registered ? "aal1" : "aal2"}
+          factors={[
+            { id: "simulated-totp", name: "Autenticador", status: "verified" },
+          ]}
+          devices={
+            registered
+              ? [
+                  {
+                    id: "computer-fixture",
+                    name: "Llave de prueba",
+                    status: "verified",
+                  },
+                ]
+              : []
+          }
+          deviceEnabled
+          failed={false}
+        />
+      </main>
+    );
+  }
+  return (
+    <WorkspaceProvider workspace={workspace}>
+      <Shell>
+        <Screen />
+      </Shell>
+    </WorkspaceProvider>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Fixture />);

@@ -22,7 +22,9 @@ export default async function MfaPage({
           q.next === "reset-password" ||
           identity.security.password_change_required
             ? "/reset-password"
-            : "/"
+            : q.next === "entrar"
+              ? "/?entrar=1"
+              : "/"
         }
         level={identity.security.level}
         factors={
@@ -33,6 +35,18 @@ export default async function MfaPage({
                 name: f.friendly_name ?? "Autenticador",
                 status: f.status,
               }))
+        }
+        deviceEnabled={process.env.AUTH_DEVICE_MFA === "true"}
+        devices={
+          error
+            ? []
+            : data.all
+                .filter((f) => f.factor_type === "webauthn")
+                .map((f) => ({
+                  id: f.id,
+                  name: f.friendly_name ?? "Llave de computadora",
+                  status: f.status,
+                }))
         }
         failed={!!error}
       />

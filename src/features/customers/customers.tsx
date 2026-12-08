@@ -259,13 +259,15 @@ export function Customers({ retention = false }: { retention?: boolean }) {
                 </td>
                 <td>
                   <div className="row">
-                    <a
-                      href={`https://wa.me/${String(c.normalized_phone).replace("+", "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      WhatsApp ↗
-                    </a>
+                    {!c.do_not_contact && (
+                      <a
+                        href={`https://wa.me/${String(c.normalized_phone).replace("+", "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        WhatsApp ↗
+                      </a>
+                    )}
                     {w.role !== "barber" && (
                       <button
                         onClick={() =>
@@ -289,6 +291,29 @@ export function Customers({ retention = false }: { retention?: boolean }) {
                           }
                         >
                           Posponer
+                        </button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await api("/api/workspace/record", {
+                                org: w.organization.id,
+                                branch: w.branchId || null,
+                                entity: "customer_notes",
+                                id: null,
+                                data: {
+                                  customer_id: String(c.customer_id ?? c.id),
+                                  body: "Seguimiento: contacto registrado por el equipo.",
+                                },
+                              });
+                              setMessage(
+                                "Contacto registrado en la actividad del cliente.",
+                              );
+                            } catch (error) {
+                              setError((error as Error).message);
+                            }
+                          }}
+                        >
+                          Registrar contacto
                         </button>
                         <button onClick={() => noContact(c)}>
                           No contactar
