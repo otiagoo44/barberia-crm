@@ -26,6 +26,7 @@ const css = (
     ),
   )
 )
+  .concat(await readFile("src/features/operations/operations.css", "utf8"))
   .join("\n")
   .replace(/^@import[^;]+;/gm, "");
 const font = await readFile(

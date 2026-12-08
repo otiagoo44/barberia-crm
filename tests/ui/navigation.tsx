@@ -9,6 +9,9 @@ export function navigate(href: string) {
   history.pushState(null, "", href);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
+export function useLinkStatus() {
+  return { pending: false };
+}
 export function usePathname() {
   return useSyncExternalStore(subscribe, snapshot).split("?")[0];
 }

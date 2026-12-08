@@ -22,6 +22,8 @@ type Preview = {
   preview_hash?: string;
   rows: PreviewRow[];
   dry_run?: boolean;
+  already_imported?: number;
+  changed_rows?: number[];
   corrections?: ImportCorrections;
 };
 const canonical = (v: string) =>
@@ -41,6 +43,7 @@ export function FinanceImport({
   onImported: () => void;
 }) {
   const w = useWorkspace();
+  const [useSheet, setUseSheet] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [mapping, setMapping] = useState<ImportMapping>({});
@@ -52,23 +55,28 @@ export function FinanceImport({
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   async function requestPreview(dryRun: boolean) {
-    if (!file) throw new Error("Elegí el archivo.");
-    if (file.size > MAX_IMPORT_UPLOAD_BYTES)
+    if (!useSheet && !file) throw new Error("Elegí el archivo.");
+    if (!useSheet && file && file.size > MAX_IMPORT_UPLOAD_BYTES)
       throw new Error(
         "El archivo supera 2 MiB. Exportá un período más corto como CSV.",
       );
-    const content = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
-      reader.onload = () => resolve(String(reader.result).split(",")[1]);
-      reader.readAsDataURL(file);
-    });
+    const content =
+      useSheet || !file
+        ? undefined
+        : await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () =>
+              reject(new Error("No se pudo leer el archivo."));
+            reader.onload = () => resolve(String(reader.result).split(",")[1]);
+            reader.readAsDataURL(file);
+          });
     return api<Preview>("/api/finance/import", {
       org: w.organization.id,
       branch: w.branchId,
       key: crypto.randomUUID(),
       action: "preview",
-      filename: file.name,
+      sheet: useSheet,
+      filename: useSheet ? undefined : file?.name,
       content,
       mapping: Object.fromEntries(
         Object.entries(mapping).map(([kind, values]) => [
@@ -177,12 +185,30 @@ export function FinanceImport({
               (.xlsx). Cargá ese archivo aquí; se lee la hoja Registro Diario y
               el sistema vuelve a calcular los resúmenes.
             </p>
+            <button
+              type="button"
+              disabled={busy}
+              className={useSheet ? "primary" : ""}
+              onClick={() => {
+                setUseSheet(true);
+                setFile(null);
+                setPreview(null);
+                setMapping({});
+                setCorrections({});
+                setExcluded([]);
+                setEditing(null);
+                setError("");
+              }}
+            >
+              Usar la planilla conectada
+            </button>
             <Field label="Archivo XLSX o CSV">
               <input
                 type="file"
                 accept=".xlsx,.csv"
                 disabled={busy}
                 onChange={(e) => {
+                  setUseSheet(false);
                   setFile(e.target.files?.[0] ?? null);
                   setPreview(null);
                   setMapping({});
@@ -198,6 +224,16 @@ export function FinanceImport({
               Hasta 2 MiB. Analizar no guarda movimientos ni modifica el
               archivo.
             </small>
+            {preview?.already_imported !== undefined && (
+              <Notice>{preview.already_imported} filas ya importadas.</Notice>
+            )}
+            {!!preview?.changed_rows?.length && (
+              <Notice error>
+                Hay filas ya importadas con valores diferentes. Revisá las filas{" "}
+                {preview.changed_rows.slice(0, 10).join(", ")} antes de corregir
+                el histórico.
+              </Notice>
+            )}
             {Object.entries(needs).map(([key, { kind, name }]) => (
               <Field key={key} label={`Vincular “${name}”`}>
                 <select
@@ -254,7 +290,7 @@ export function FinanceImport({
             ))}
             <button
               className="primary"
-              disabled={busy || !file}
+              disabled={busy || (!file && !useSheet)}
               aria-busy={busy}
               onClick={validate}
             >
