@@ -17,13 +17,13 @@ async function login(page: Page, role: keyof Fixture["users"] = "ownerA") {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   const mfa = await mfaFixture(role);
   if (mfa) {
-    await expect(page).toHaveURL(/\/mfa$/);
+    await expect(page).toHaveURL(/\/mfa\?next=entrar$/);
     await page.getByLabel("Código de 6 dígitos").fill(totp(mfa.secret));
     await page
       .getByRole("button", { name: "Verificar y continuar", exact: true })
       .click();
   }
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/fixture-a\/inicio$/);
 }
 test("Login is responsive, has security headers, keyboard access and no browser errors", async ({
   page,

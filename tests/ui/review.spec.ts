@@ -282,6 +282,24 @@ test("customer destination opens in place after dismissal and resets detail tabs
   ).toBeVisible();
 });
 
+test("a successful null checkout allows preparing the first charge without posting it", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") writes.push(request.url());
+  });
+  await page.route("**/api/finance/checkout?**", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.goto("/fixture-a/checkout");
+  await expect(
+    page.getByRole("button", { name: "Preparar cobro", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
 for (const resource of ["catalog", "checkout", "cash"]) {
   test(`checkout exposes ${resource} read failures with recovery and no write`, async ({
     page,

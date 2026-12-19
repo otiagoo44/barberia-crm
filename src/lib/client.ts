@@ -60,11 +60,11 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
   );
   const json = await result.json();
   if (!result.ok) {
-    if (sessionInvalid(result.status, json.code)) broadcast(revoked);
+    if (sessionInvalid(result.status, json?.code)) broadcast(revoked);
     throw new ApiError(
-      json.error ?? "No pudimos completar la operación.",
-      json.fields,
-      json.request_id,
+      json?.error ?? "No pudimos completar la operación.",
+      json?.fields,
+      json?.request_id,
     );
   }
   if (body !== undefined) broadcast(changed);
@@ -122,12 +122,12 @@ export function useResource<T>(url: string | null) {
         });
         const body = await result.json();
         if (controller.signal.aborted) return;
-        if (sessionInvalid(result.status, body.code)) {
+        if (!result.ok && sessionInvalid(result.status, body?.code)) {
           broadcast(revoked);
           return;
         }
         if (!result.ok)
-          throw new Error(body.error ?? "No pudimos cargar los datos.");
+          throw new Error(body?.error ?? "No pudimos cargar los datos.");
         setState({ key, data: body as T, error: "" });
       } catch (error) {
         if (!controller.signal.aborted)

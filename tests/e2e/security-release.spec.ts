@@ -184,7 +184,7 @@ test.describe("Real MFA release boundary", () => {
     await page.getByLabel("Correo electrónico").fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill(f.password);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
-    await expect(page).toHaveURL(/\/mfa$/);
+    await expect(page).toHaveURL(/\/mfa\?next=entrar$/);
     await page
       .getByLabel("Dispositivo")
       .selectOption({ label: "Respaldo privado" });
@@ -192,7 +192,8 @@ test.describe("Real MFA release boundary", () => {
     await page
       .getByRole("button", { name: "Verificar y continuar", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/\?entrar=1$/);
+    await expect(page.getByText("Tu cuenta está lista")).toBeVisible();
     await page.goto("/mfa");
     await page
       .locator(".row")
