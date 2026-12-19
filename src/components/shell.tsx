@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { formatInTimeZone } from "date-fns-tz";
@@ -14,11 +15,14 @@ import {
   Store,
   Target,
   Wallet,
+  CalendarCheck,
+  ChartNoAxesCombined as FinanceIcon,
   ChartNoAxesCombined,
   SlidersHorizontal,
   Search,
   Bell,
   Menu,
+  MessageSquare,
   ChevronRight,
   ChevronsUpDown,
   ShieldCheck,
@@ -41,11 +45,23 @@ const links: [string, string, LucideIcon, string][] = [
   ["equipo", "Equipo", Users, "Negocio"],
   ["servicios", "Servicios", Scissors, "Negocio"],
   ["sucursales", "Sucursales", Store, "Negocio"],
-  ["finanzas", "Finanzas", Wallet, "Resultados"],
+  ["semana", "Mi semana", CalendarCheck, "Resultados"],
+  ["finanzas", "Finanzas", FinanceIcon, "Resultados"],
+  ["consultas", "Consultas", MessageSquare, "Clientes"],
   ["reportes", "Reportes", ChartNoAxesCombined, "Resultados"],
   ["metas", "Metas", Target, "Resultados"],
   ["configuracion", "Configuración", SlidersHorizontal, "Configuración"],
 ];
+function NavigationStatus() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      className="nav-pending"
+      role="status"
+      aria-label="Abriendo pantalla"
+    />
+  ) : null;
+}
 export function Shell({ children }: { children: React.ReactNode }) {
   const w = useWorkspace();
   const path = usePathname();
@@ -55,7 +71,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     w.role === "barber"
       ? ["inicio", "agenda", "clientes", "equipo", "reportes"].includes(key)
       : w.role === "finance"
-        ? ["inicio", "caja", "finanzas", "reportes"].includes(key)
+        ? ["inicio", "caja", "semana", "finanzas", "reportes"].includes(key)
         : w.role === "receptionist"
           ? [
               "inicio",
@@ -63,6 +79,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               "clientes",
               "walk-ins",
               "retencion",
+              "consultas",
               "caja",
             ].includes(key)
           : w.role === "manager"
@@ -107,6 +124,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 >
                   <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
                   {label}
+                  <NavigationStatus />
                 </Link>
               ))}
           </div>
@@ -200,6 +218,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             >
               <Icon size={20} aria-hidden="true" />
               <span>{label}</span>
+              <NavigationStatus />
             </Link>
           ))}
         <button

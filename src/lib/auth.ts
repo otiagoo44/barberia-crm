@@ -6,13 +6,16 @@ export const requireIdentity = cache(async function requireIdentity() {
   const db = await supabaseServer();
   const { data, error } = await db.auth.getUser();
   if (error || !data.user) throw new HttpError(401, "unauthenticated");
-  const { data: profile } = await db
-    .from("profiles")
-    .select("id,full_name,active")
-    .eq("id", data.user.id)
-    .maybeSingle();
+  const [{ data: profile }, { data: security, error: gateError }] =
+    await Promise.all([
+      db
+        .from("profiles")
+        .select("id,full_name,active")
+        .eq("id", data.user.id)
+        .maybeSingle(),
+      db.rpc("security_context"),
+    ]);
   if (!profile?.active) throw new HttpError(403, "profile_inactive");
-  const { data: security, error: gateError } = await db.rpc("security_context");
   if (gateError || !security) throw new HttpError(401, "session_revoked");
   return {
     db,

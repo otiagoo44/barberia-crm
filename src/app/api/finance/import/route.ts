@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  googleSheetRows,
+  readGoogleRegister,
+} from "@/features/finance/google-sheet";
+import { diffSheetRows } from "@/features/finance/sheet-diff";
+import { sheetWeek } from "@/features/finance/sheet-week";
 import { requireUser } from "@/lib/auth";
 import { correlationId, fail, response, readJson, HttpError } from "@/lib/http";
 import { uuid } from "@/lib/validation";
@@ -20,16 +26,56 @@ import {
   type ImportCorrections,
 } from "@/features/finance/import-parser";
 export const dynamic = "force-dynamic";
+async function requireImporter(
+  { db, user }: Awaited<ReturnType<typeof requireUser>>,
+  org: string,
+) {
+  const { data: member } = await db
+    .from("organization_memberships")
+    .select("role")
+    .eq("organization_id", org)
+    .eq("profile_id", user.id)
+    .eq("active", true)
+    .maybeSingle();
+  if (!hasCapability(member?.role, "finance.import"))
+    throw new HttpError(403, "forbidden");
+}
+
+export async function GET(request: Request) {
+  const id = correlationId(request);
+  try {
+    const context = await requireUser();
+    const { org, branch, week } = z
+      .object({
+        org: uuid,
+        branch: uuid,
+        week: z.iso
+          .date()
+          .refine((date) => new Date(date + "T00:00:00Z").getUTCDay() === 1),
+      })
+      .strict()
+      .parse(Object.fromEntries(new URL(request.url).searchParams));
+    await requireImporter(context, org);
+    const { source, grid } = await readGoogleRegister(context.db, org, branch);
+    const { rows } = diffSheetRows(source, grid, new Map());
+    return response(sheetWeek(rows, week), id);
+  } catch (error) {
+    return fail(error, id);
+  }
+}
+
 export async function POST(request: Request) {
   const id = correlationId(request);
   try {
-    const { db, user } = await requireUser();
+    const context = await requireUser();
+    const { db } = context;
     const p = z
       .object({
         org: uuid,
         branch: uuid,
         key: uuid,
         action: z.enum(["preview", "confirm"]),
+        sheet: z.boolean().optional(),
         filename: z.string().min(1).max(250).optional(),
         content: z.string().max(MAX_IMPORT_BASE64_LENGTH).optional(),
         mapping: z.record(z.string(), z.record(z.string(), uuid)).optional(),
@@ -65,20 +111,15 @@ export async function POST(request: Request) {
       return response(data, id);
     }
     // Verify the privileged role before parsing a potentially large upload.
-    const { data: member } = await db
-      .from("organization_memberships")
-      .select("role")
-      .eq("organization_id", p.org)
-      .eq("profile_id", user.id)
-      .eq("active", true)
-      .maybeSingle();
-    if (!hasCapability(member?.role, "finance.import"))
-      throw new HttpError(403, "forbidden");
-    const filename = z
-      .string()
-      .regex(/\.(xlsx|csv)$/i)
-      .parse(p.filename);
-    const content = z.string().min(1).parse(p.content);
+    await requireImporter(context, p.org);
+    const sheet = p.sheet ? await googleSheetRows(db, p.org, p.branch) : null;
+    const filename =
+      sheet?.source ??
+      z
+        .string()
+        .regex(/\.(xlsx|csv)$/i)
+        .parse(p.filename);
+    const content = sheet ? "" : z.string().min(1).parse(p.content);
     if (content.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(content))
       throw new HttpError(400, "invalid_file_encoding");
     const bytes = Buffer.from(content, "base64");
@@ -100,13 +141,21 @@ export async function POST(request: Request) {
     if (catalogError) throw catalogError;
     let parsed;
     try {
-      parsed = filename.toLowerCase().endsWith(".csv")
-        ? parseCsv(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
-        : parseXlsx(bytes);
+      parsed = sheet
+        ? sheet.rows
+        : filename.toLowerCase().endsWith(".csv")
+          ? parseCsv(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+          : parseXlsx(bytes);
     } catch {
       throw new HttpError(400, "invalid_import_file");
     }
-    const hash = sourceHash(bytes);
+    const hash = sourceHash(
+      sheet
+        ? Buffer.from(
+            JSON.stringify([p.org, p.branch, sheet.source, sheet.rows]),
+          )
+        : bytes,
+    );
     const { data: organization, error: organizationError } = await db
       .from("organizations")
       .select("slug")
@@ -118,21 +167,33 @@ export async function POST(request: Request) {
       hash,
       (p.corrections ?? {}) as ImportCorrections,
     );
+    const mapping = {
+      ...sheet?.mapping,
+      ...Object.fromEntries(
+        Object.entries(p.mapping ?? {}).map(([kind, values]) => [
+          kind,
+          { ...sheet?.mapping[kind], ...values },
+        ]),
+      ),
+    };
     const rows = normalizeRows(
       parsed,
       catalog as ImportCatalog,
-      (p.mapping ?? {}) as ImportMapping,
+      mapping as ImportMapping,
       p.excluded_rows ?? [],
       corrections,
     );
     const preview = {
       source_file: filename.replace(/^.*[\\/]/, ""),
       source_sha256: hash,
-      mapping: p.mapping ?? {},
+      mapping,
+      already_imported: sheet?.alreadyImported,
+      changed_rows: sheet?.changed,
       rows,
       corrections,
     };
     if (p.dry_run) return response({ ...preview, dry_run: true }, id);
+    if (!rows.length) throw new HttpError(409, "sheet_no_new_rows");
     const { data, error } = await db.rpc("finance_import", {
       p_org: p.org,
       p_branch: p.branch,

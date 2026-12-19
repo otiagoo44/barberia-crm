@@ -3,7 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { secureCookies } from "@/lib/cookie-security";
 import { assertEnvironmentBoundary } from "@/lib/environment-boundary";
 export async function proxy(request: NextRequest) {
-  try {assertEnvironmentBoundary(process.env);}catch{return NextResponse.json({error:'preview_database_not_configured'},{status:503,headers:{'Cache-Control':'private, no-store'}});}
+  try {
+    assertEnvironmentBoundary(process.env);
+  } catch {
+    return NextResponse.json(
+      { error: "preview_database_not_configured" },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const development = process.env.NODE_ENV !== "production";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,7 +20,8 @@ export async function proxy(request: NextRequest) {
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
   headers.set("x-request-id", crypto.randomUUID());
-  const result = NextResponse.next({ request: { headers } });
+  const refreshedCookies: ReturnType<NextResponse["cookies"]["getAll"]> = [];
+  const result = NextResponse.next();
   result.headers.set("Content-Security-Policy", csp);
   result.headers.set("Cache-Control", "private, no-store");
   result.headers.set("X-Request-Id", headers.get("x-request-id")!);
@@ -44,9 +52,21 @@ export async function proxy(request: NextRequest) {
         },
       },
     });
-    await db.auth.getUser();
+    // Refresh only when needed. Protected handlers still verify the user and live session.
+    await db.auth.getClaims();
+    // Forward any rotated cookies to the handlers on this same request.
+    headers.set("cookie", request.cookies.toString());
+    for (const cookie of result.cookies.getAll()) {
+      refreshedCookies.push(cookie);
+    }
   }
-  return result;
+  const forwarded = NextResponse.next({ request: { headers } });
+  for (const [key, value] of result.headers) {
+    if (key !== "x-middleware-set-cookie" && key !== "set-cookie")
+      forwarded.headers.set(key, value);
+  }
+  for (const cookie of refreshedCookies) forwarded.cookies.set(cookie);
+  return forwarded;
 }
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health).*)"],

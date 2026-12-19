@@ -101,3 +101,4 @@ try {
 } finally {
   await productDb.stop();
 }
+await import("./operational-week");

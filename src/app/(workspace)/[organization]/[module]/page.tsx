@@ -10,6 +10,11 @@ import { HttpError } from "@/lib/http";
 import { Cash } from "@/features/finance/cash";
 import { FinancialDashboard } from "@/features/finance/dashboard";
 import { hasCapability } from "@/lib/capabilities";
+import {
+  OperationsHome,
+  WeeklyReview,
+  Leads,
+} from "@/features/operations/operations";
 import { ReceptionHome } from "@/features/analytics/operation-home";
 export const dynamic = "force-dynamic";
 export default async function Module({
@@ -47,14 +52,16 @@ export default async function Module({
   if (!role) notFound();
   if (
     role === "finance" &&
-    !["inicio", "caja", "finanzas", "reportes"].includes(p.module)
+    !["inicio", "caja", "semana", "finanzas", "reportes"].includes(p.module)
   )
     notFound();
   const admin = hasCapability(role, "operations.manage");
   switch (p.module) {
     case "inicio":
-      if (role === "finance") return <FinancialDashboard />;
-      return role === "receptionist" ? <ReceptionHome /> : role === "barber" ? (
+      if (role === "finance") return <OperationsHome />;
+      return role === "receptionist" ? (
+        <ReceptionHome />
+      ) : role === "barber" ? (
         <>
           <Agenda compact />
           <div style={{ marginTop: 32 }}>
@@ -62,8 +69,11 @@ export default async function Module({
           </div>
         </>
       ) : (
-        <Dashboard />
+        <OperationsHome />
       );
+    case "resumen":
+      if (!admin) notFound();
+      return <Dashboard />;
     case "agenda":
       return <Agenda />;
     case "clientes":
@@ -85,6 +95,12 @@ export default async function Module({
     case "caja":
       if (role === "barber") notFound();
       return <Cash />;
+    case "semana":
+      if (!admin && role !== "finance") notFound();
+      return <WeeklyReview />;
+    case "consultas":
+      if (!admin && role !== "receptionist") notFound();
+      return <Leads />;
     case "finanzas":
       if (!admin && role !== "finance") notFound();
       return <FinancialDashboard />;

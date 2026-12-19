@@ -59,7 +59,7 @@ function match(
   const options = catalog[kind].filter((e) => canonical(e.name) === key);
   return options.length === 1 ? options[0].id : null;
 }
-function integer(value: string): number | null {
+export function integer(value: string): number | null {
   if (!/^\d+(?:\.0+)?$/.test(value.trim())) return null;
   const v = Number(value);
   return Number.isSafeInteger(v) && v >= 0 && v <= 9000000000000 ? v : null;

@@ -5,7 +5,12 @@ import { HttpError } from "@/lib/http";
 import { CreateOrganization } from "@/features/organizations/create-organization";
 import { SignOut } from "@/features/auth/auth-form";
 export const dynamic = "force-dynamic";
-export default async function Organizations() {
+export default async function Organizations({
+  searchParams,
+}: {
+  searchParams: Promise<{ entrar?: string }>;
+}) {
+  const direct = (await searchParams).entrar === "1";
   let context;
   try {
     context = await requireUser();
@@ -13,7 +18,7 @@ export default async function Organizations() {
     if (error instanceof HttpError && error.code === "password_change_required")
       redirect("/reset-password");
     if (error instanceof HttpError && error.code === "mfa_required")
-      redirect("/mfa");
+      redirect(direct ? "/mfa?next=entrar" : "/mfa");
     if (error instanceof HttpError && error.status === 401) redirect("/login");
     return (
       <main id="content" className="org-page">
@@ -24,13 +29,23 @@ export default async function Organizations() {
     );
   }
   const { db, profile } = context;
-  const { data: organizations } = await db
-    .from("organizations")
-    .select("id,name,slug")
-    .eq("active", true)
-    .order("name")
-    .limit(100);
-  const { data: session } = await db.rpc("session_context");
+  const [{ data: organizations }, { data: session, error: sessionError }] =
+    await Promise.all([
+      db
+        .from("organizations")
+        .select("id,name,slug")
+        .eq("active", true)
+        .order("name")
+        .limit(100),
+      db.rpc("session_context"),
+    ]);
+  if (
+    direct &&
+    !sessionError &&
+    !session?.platform_admin &&
+    organizations?.length === 1
+  )
+    redirect(`/${organizations[0].slug}/inicio`);
   return (
     <main id="content" className="org-page">
       <div className="row between">

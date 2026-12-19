@@ -12,13 +12,18 @@ export function MfaForm({
   factors,
   failed,
   next = "/",
+  deviceEnabled = false,
+  devices = [],
 }: {
   level: string;
   factors: Factor[];
   failed: boolean;
   next?: string;
+  deviceEnabled?: boolean;
+  devices?: Factor[];
 }) {
   const verified = factors.filter((f) => f.status === "verified");
+  const computerKeys = devices.filter((f) => f.status === "verified");
   const [enrollment, setEnrollment] = useState<{
     id: string;
     qr: string;
@@ -49,6 +54,63 @@ export function MfaForm({
       }
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function verifyComputerKey(existing?: Factor) {
+    if (
+      !window.PublicKeyCredential?.parseRequestOptionsFromJSON ||
+      !window.PublicKeyCredential.parseCreationOptionsFromJSON
+    ) {
+      setError(
+        "Este navegador no admite la llave de computadora. Usá el código de tu autenticador.",
+      );
+      return;
+    }
+    setBusy(true);
+    setError("");
+    let newFactor: string | undefined;
+    try {
+      newFactor = existing
+        ? undefined
+        : (devices.find((f) => f.status !== "verified")?.id ??
+          (await api<{ factor: string }>("/api/auth/mfa/device-enroll", {}))
+            .factor);
+      const factor = existing?.id ?? newFactor;
+      const pending = await api<{
+        challenge: string;
+        type: "create" | "request";
+        publicKey: PublicKeyCredentialCreationOptionsJSON &
+          PublicKeyCredentialRequestOptionsJSON;
+      }>("/api/auth/mfa/device-challenge", { factor });
+      const credential =
+        pending.type === "create"
+          ? await navigator.credentials.create({
+              publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
+                pending.publicKey,
+              ),
+            })
+          : await navigator.credentials.get({
+              publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
+                pending.publicKey,
+              ),
+            });
+      if (!(credential instanceof PublicKeyCredential))
+        throw new Error("No se confirmó la llave de la computadora.");
+      await api("/api/auth/mfa/device-verify", {
+        factor,
+        challenge: pending.challenge,
+        type: pending.type,
+        credential: credential.toJSON(),
+      });
+      window.location.assign(existing ? next : "/mfa");
+    } catch (error) {
+      setError(
+        error instanceof DOMException
+          ? "No se pudo verificar la llave de esta computadora. Podés usar tu código de respaldo."
+          : (error as Error).message,
+      );
     } finally {
       setBusy(false);
     }
@@ -98,9 +160,11 @@ export function MfaForm({
       <p className="muted">
         {level === "aal2"
           ? "Tu sesión ya está verificada. Podés continuar o agregar un autenticador de respaldo."
-          : verified.length
-            ? "Abrí la app autenticadora de tu teléfono e ingresá su código de 6 dígitos. Este código no llega por correo ni WhatsApp."
-            : "Para proteger tu cuenta, primero vinculá una app autenticadora de tu teléfono. La usarás para generar el código de acceso."}
+          : deviceEnabled && computerKeys.length
+            ? "Verificá con la llave de esta computadora. También podés usar tu código de respaldo."
+            : verified.length
+              ? "Ingresá el código de 6 dígitos de tu app autenticadora."
+              : "Para proteger tu cuenta, primero vinculá una app autenticadora de tu teléfono. La usarás para generar el código de acceso."}
       </p>
       {error && !confirmation && <Notice error>{error}</Notice>}
       {level === "aal2" && !enrollment && (
@@ -109,6 +173,24 @@ export function MfaForm({
             ? "Continuar a nueva contraseña"
             : "Continuar a mis barberías"}
         </Link>
+      )}
+      {deviceEnabled &&
+        level !== "aal2" &&
+        !enrollment &&
+        computerKeys.map((key) => (
+          <button
+            key={key.id}
+            className="primary"
+            disabled={busy}
+            onClick={() => void verifyComputerKey(key)}
+          >
+            Verificar con esta computadora
+          </button>
+        ))}
+      {deviceEnabled && level === "aal2" && !enrollment && (
+        <button disabled={busy} onClick={() => void verifyComputerKey()}>
+          Agregar llave de esta computadora
+        </button>
       )}
       {verified.length > 0 && !enrollment && level !== "aal2" && (
         <form className="stack" onSubmit={verify}>
@@ -217,12 +299,12 @@ export function MfaForm({
       )}
       {level === "aal2" &&
         !enrollment &&
-        verified.map((f) => (
+        [...verified, ...computerKeys].map((f) => (
           <div key={f.id} className="row between wrap">
             <span>{f.name}</span>
             <button
               aria-busy={!!busy}
-              disabled={busy || verified.length < 2}
+              disabled={busy || verified.length + computerKeys.length < 2}
               onClick={() => {
                 setError("");
                 setConfirmation({ kind: "factor", factor: f });

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { DateRangePicker } from "@/components/workspace-ui";
 import { DataChart } from "@/components/chart";
 import { chartInteger } from "@/lib/chart-values";
@@ -78,6 +79,22 @@ export function FinancialDashboard({
     null,
   );
   const [staff, setStaff] = useState("");
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [closed, setClosed] = useState(false);
+  const importRequested = !closed && params.get("importar") === "1";
+  function closeImport() {
+    setClosed(true);
+    setImportCatalog(null);
+    if (params.has("importar")) {
+      const next = new URLSearchParams(params);
+      next.delete("importar");
+      router.replace(pathname + (next.size ? "?" + next : ""), {
+        scroll: false,
+      });
+    }
+  }
   const privileged = hasCapability(w.role, "finance.configure");
   const r = useResource<Summary & { items?: FinanceRow[] }>(
     branch && tab !== "partners" && tab !== "daybook"
@@ -88,7 +105,14 @@ export function FinancialDashboard({
       : null,
   );
   const catalog = useResource<FinanceCatalog>(
-    !compact && branch ? financeUrl("catalog", org, branch, today) : null,
+    !compact &&
+      branch &&
+      (importRequested ||
+        ["daybook", "catalog", "partners", "settlements", "expenses"].includes(
+          tab,
+        ))
+      ? financeUrl("catalog", org, branch, today)
+      : null,
   );
   const cash = useResource<{ session: FinanceRow | null }>(
     !compact && branch && form ? financeUrl("cash", org, branch, today) : null,
@@ -116,6 +140,8 @@ export function FinancialDashboard({
       setFrom(d.toISOString().slice(0, 10));
     }
   }
+  if (importRequested && privileged && !importCatalog && catalog.data)
+    setImportCatalog(catalog.data);
   const totals = r.data?.totals;
   const byMethod = new Map<string, { label: string; amount: bigint | null }>();
   for (const row of r.data?.methods ?? []) {
@@ -731,11 +757,11 @@ export function FinancialDashboard({
             }}
           />
         )}
-      {importCatalog && (
+      {importCatalog && privileged && (
         <FinanceImport
           key={branch}
           catalog={importCatalog}
-          onClose={() => setImportCatalog(null)}
+          onClose={closeImport}
           onImported={reload}
         />
       )}
