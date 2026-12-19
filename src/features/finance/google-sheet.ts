@@ -22,7 +22,7 @@ const connections = z.record(
 );
 const cell = z.union([z.string().max(1500), z.number(), z.boolean()]);
 
-export async function googleSheetRows(
+export async function readGoogleRegister(
   db: SupabaseClient,
   organization: string,
   branch: string,
@@ -76,6 +76,15 @@ export async function googleSheetRows(
   ) {
     throw new HttpError(409, "sheet_unavailable");
   }
+  return { source, grid: grid.data.values };
+}
+
+export async function googleSheetRows(
+  db: SupabaseClient,
+  organization: string,
+  branch: string,
+) {
+  const { source, grid } = await readGoogleRegister(db, organization, branch);
   const past = new Map<number, unknown>();
   for (let offset = 0; offset < 2000; offset += 500) {
     const { data, error } = await db
@@ -102,7 +111,7 @@ export async function googleSheetRows(
     .limit(1)
     .maybeSingle();
   if (batchError) throw batchError;
-  const { rows, changed } = diffSheetRows(source, grid.data.values, past);
+  const { rows, changed } = diffSheetRows(source, grid, past);
   return {
     source,
     rows,

@@ -92,6 +92,64 @@ test("Cierre semanal accesible en móvil y escritorio", async ({ page }) => {
     fullPage: true,
   });
 });
+test("compara la planilla sin importar y calcula el retorno local por semana", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") writes.push(request.url());
+  });
+  await page.route("**/api/operacion**", (route) =>
+    route.fulfill({ json: sample }),
+  );
+  let reads = 0;
+  await page.route("**/api/finance/import?**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("branch")).toBe("branch-qa");
+    expect(query.get("week")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    return route.fulfill({
+      json: {
+        income: "1984000",
+        expense: "1490000",
+        balance: "494000",
+        count: 51,
+        invalid: reads++ ? [42] : [],
+        methods: [],
+      },
+    });
+  });
+  await page.goto("/fixture-a/semana");
+  await page.getByRole("button", { name: "Comparar con la planilla" }).click();
+  await expect(page.getByText(/Planilla menos CRM/)).toContainText("150.000");
+  await page.screenshot({ path: test.info().outputPath("planilla.png") });
+  await page.getByText("Estimar el retorno del CRM (ROI)").click();
+  await page.getByLabel("Ventas recuperadas").fill("150000");
+  await page.getByLabel("Costos de esas ventas").fill("50000");
+  const price = page.getByLabel("Costo semanal del CRM");
+  await price.fill("0");
+  await expect(page.getByText(/Sin costo del CRM/)).toBeVisible();
+  await price.fill("50000");
+  await expect(page.getByText(/ROI estimado/)).toContainText("100");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: test.info().outputPath("comparacion-roi.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page
+      .locator("main")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Volver a comparar" }).click();
+  await expect(page.getByText(/Comparación incompleta/)).toContainText("42");
+  await expect(page.getByText(/Planilla menos CRM/)).toHaveCount(0);
+  await page.getByText("← Semana anterior").click();
+  await expect(page.getByText(/Comparación incompleta/)).toHaveCount(0);
+  await expect(price).toHaveValue("");
+  expect(writes).toEqual([]);
+  expect(reads).toBe(2);
+});
 test("Embudo y próximo paso de una consulta", async ({ page }) => {
   let contactedAt: string | null = null;
   await page.route("**/api/operacion**", async (route) => {
@@ -114,7 +172,14 @@ test("Embudo y próximo paso de una consulta", async ({ page }) => {
       },
     });
   });
-  await page.goto("/fixture-a/consultas");
+  await page.goto("/fixture-a/operacion");
+  await expect(page.getByText(/Mayor caída:/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("inicio.png") });
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /Consultas y seguimiento/ })
+    .click();
+  await expect(page).toHaveURL(/\/fixture-a\/consultas$/);
   await expect(
     page.getByRole("heading", { name: "Consultas y seguimiento" }),
   ).toBeVisible();

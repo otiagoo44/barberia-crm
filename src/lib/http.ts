@@ -88,6 +88,10 @@ export function fail(error: unknown, requestId: string) {
     JSON.stringify({ level: "error", request_id: requestId, code, status }),
   );
   const authMessages: Record<string, string> = {
+    signin_unavailable:
+      "El servicio de acceso no está disponible. Volvé a intentar más tarde. No hace falta cambiar tu contraseña.",
+    signin_wait:
+      "Hubo demasiados intentos. Esperá unos minutos antes de volver a entrar.",
     sheet_not_connected:
       "Conectá la planilla de esta sucursal o subí un archivo Excel.",
     sheet_unavailable:

@@ -19,7 +19,14 @@
 }
 .ops-funnel strong {
   font-size: 1.55rem;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+.ops-funnel .field {
+  min-width: 0;
+}
+.ops-funnel .field input {
+  max-width: 100%;
 }
 .ops-screen details[open] > summary {
   margin-bottom: 1rem;

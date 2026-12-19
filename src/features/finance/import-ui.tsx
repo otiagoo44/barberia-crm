@@ -181,13 +181,14 @@ export function FinanceImport({
         ) : (
           <>
             <p>
-              En Google Sheets, descargá la planilla como Microsoft Excel
-              (.xlsx). Cargá ese archivo aquí; se lee la hoja Registro Diario y
-              el sistema vuelve a calcular los resúmenes.
+              Elegí la planilla conectada o subí un archivo. Se revisa todo
+              Registro Diario. Antes de confirmar, excluí lo que ya cargaste
+              en Caja o por otro archivo.
             </p>
             <button
               type="button"
               disabled={busy}
+              aria-pressed={useSheet}
               className={useSheet ? "primary" : ""}
               onClick={() => {
                 setUseSheet(true);
@@ -534,8 +535,8 @@ export function FinanceImport({
                   Confirmar importación de {ready} movimientos
                 </button>
                 <small>
-                  Este paso registra el histórico. El mismo archivo no se puede
-                  importar dos veces.
+                  Este paso registra movimientos reales. Revisá el período y
+                  los posibles duplicados antes de confirmar.
                 </small>
               </>
             )}

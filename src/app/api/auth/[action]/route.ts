@@ -31,6 +31,12 @@ export async function POST(
         .strict()
         .parse(raw);
       const { data: signedIn, error } = await db.auth.signInWithPassword(p);
+      if (
+        error &&
+        (!error.status || error.status >= 500 || error.status === 402)
+      )
+        throw new HttpError(503, "signin_unavailable");
+      if (error?.status === 429) throw new HttpError(429, "signin_wait");
       if (error)
         throw new HttpError(
           400,
@@ -38,13 +44,14 @@ export async function POST(
             ? "email_confirmation_required"
             : "invalid_credentials",
         );
-      const { data: profile } = await db
+      const { data: profile, error: profileError } = await db
         .from("profiles")
         .select("active")
         .eq("id", signedIn.user!.id)
         .maybeSingle();
-      if (!profile?.active) {
-        await db.auth.signOut();
+      if (profileError || !profile?.active) {
+        await db.auth.signOut({ scope: "local" });
+        if (profileError) throw new HttpError(503, "signin_unavailable");
         throw new HttpError(403, "profile_inactive");
       }
       return response({ ok: true }, id);

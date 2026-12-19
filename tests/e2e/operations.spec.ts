@@ -190,6 +190,13 @@ test.describe("Real Supabase Auth and domain flows", () => {
     });
     await page.context().clearCookies();
     await login(page, "receptionA");
+    expect(
+      (
+        await page.request.get(
+          `/api/finance/import?org=${f.orgA}&branch=${f.branches.a1}&week=2026-11-30`,
+        )
+      ).status(),
+    ).toBe(403);
     await page.goto("/fixture-a/caja");
     await expect(
       page.getByRole("link", { name: "Finanzas", exact: true }),

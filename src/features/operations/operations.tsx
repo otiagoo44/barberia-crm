@@ -14,6 +14,7 @@ import { api, useResource } from "@/lib/client";
 import { hasCapability } from "@/lib/capabilities";
 import { Dashboard } from "@/features/analytics/dashboard";
 import { Empty, Field, Loading, Notice } from "@/components/ui";
+import { CompareSheet, ReturnEstimate } from "./week-tools";
 
 function shift(date: string, days: number) {
   const value = new Date(date + "T12:00:00Z");
@@ -208,8 +209,8 @@ export function WeeklyReview() {
           </p>
         </div>
         {hasCapability(w.role, "finance.import") && (
-          <Link href={base + "/finanzas?importar=1"} className="primary">
-            Traer mi planilla
+          <Link href={base + "/finanzas?importar=1"} className="button">
+            Importar historial
           </Link>
         )}
       </div>
@@ -259,9 +260,21 @@ export function WeeklyReview() {
               </div>
             ))}
           </div>
+          {hasCapability(w.role, "finance.import") && (
+            <CompareSheet
+              key={scope.branch + from}
+              currency={currency}
+              totals={snapshot.totals}
+              url={
+                "/api/finance/import?" +
+                new URLSearchParams({ ...scope, week: from })
+              }
+            />
+          )}
           {!data.ledger.items.length && (
             <Empty title="Todavía no hay movimientos">
-              Traé tu planilla o registrá los cobros de la semana desde Caja.
+              Podés comparar la planilla antes de importar o registrar los
+              cobros en Caja.
             </Empty>
           )}
           <div className="panel stack">
@@ -351,6 +364,12 @@ export function WeeklyReview() {
               </div>
             ))}
           </details>
+          {hasCapability(w.role, "finance.configure") && (
+            <ReturnEstimate
+              key={scope.branch + from + "-roi"}
+              currency={currency}
+            />
+          )}
         </>
       )}
     </section>
